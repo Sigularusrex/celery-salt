@@ -182,6 +182,16 @@ def handle_my_rpc(evt: MyRpcEvent):
     return evt.respond(serializer.data)  # or evt.respond(key=value, ...)
 ```
 
+### Redelivery and `acks_late`
+
+With `task_acks_late=True` (recommended, so a worker killed mid-task, e.g. on scale-in or deploy, has its task redelivered instead of lost), a message can arrive more than once. Broadcast handlers are deduplicated by task id: after a handler **succeeds**, celery-salt writes `celery_salt:done:<task id>` to the Celery result backend, and a redelivery with that id is skipped. Handler task ids are `{message_id}:{handler_id}`, so this also covers a redelivered dispatcher re-sending its handler tasks.
+
+- A failed or retried run writes no marker, so redelivery and retries still run.
+- RPC handlers are never deduplicated (the caller needs a result).
+- Needs a key-value result backend (Redis, memcached). Without one, or if it errors, handlers run as before.
+- A handler can still run twice if its worker dies after the side effects but before the marker is written, so keep side effects idempotent where it matters.
+- Markers expire after `salt_dedupe_ttl` seconds (default 86400; Django: `CELERY_SALT_DEDUPE_TTL`). `0` disables deduplication.
+
 ### RPC Response Validation
 
 ```python

@@ -5,6 +5,11 @@ All notable changes to CelerySalt will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-08
+
+### Added
+- Broadcast handlers skip a redelivered task that already succeeded. After a handler succeeds, a `celery_salt:done:<task id>` marker is written to the Celery result backend (24h TTL, `salt_dedupe_ttl` / Django `CELERY_SALT_DEDUPE_TTL`, `0` disables); a redelivery with the same id is skipped. Handler task ids are the deterministic `{message_id}:{handler_id}`, so a redelivered dispatcher re-sending its handler tasks is covered too. This makes `task_acks_late=True` safe to enable: a worker killed mid-task (scale-in, deploy) gets its task redelivered and re-run, while finished work is not repeated. Failed or retried runs write no marker; RPC handlers are never deduplicated; without a key-value result backend, or when it errors, handlers run as before.
+
 ## [1.6.0] - 2026-10-12
 
 ### Added
