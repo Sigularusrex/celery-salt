@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
+from celery_salt.core.dedupe import already_handled, mark_handled
 from celery_salt.core.event_utils import (
     ensure_schema_registered,
     register_event_schema,
@@ -339,6 +340,12 @@ def _create_validated_handler(
     def validated_handler(self: Any, raw_data: dict) -> Any:
         meta = raw_data.get("_tchu_meta", {})
         is_rpc = meta.get("is_rpc", False)
+        if not is_rpc and already_handled(self):
+            logger.info(
+                f"Skipping redelivered '{resolved_topic}' (handler={func.__name__}): "
+                f"task {self.request.id} already succeeded"
+            )
+            return None
         clean_data = {k: v for k, v in raw_data.items() if k != "_tchu_meta"}
 
         try:
@@ -430,6 +437,7 @@ def _create_validated_handler(
                     return result
             return result
 
+        mark_handled(self)
         if result is None:
             return None
         if isinstance(result, BaseModel):
